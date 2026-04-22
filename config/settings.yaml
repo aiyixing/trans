@@ -1,7 +1,6 @@
 process_monitor:
   target_process: "Trae CN.exe"
   check_interval: 5
-  window_maximize: true
 
 scheduler:
   screenshot_interval: 10
@@ -13,6 +12,10 @@ screenshot:
   file_format: "png"
   retry_count: 2
   retry_delay: 0.5
+  on_fallback:
+    restore: true
+    foreground: false
+    maximize: false
 
 detection:
   ui_change_threshold: 0.95

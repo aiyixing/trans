@@ -40,10 +40,15 @@ class ScreenshotManager:
         self.screenshot_retry_count = self.config.get("screenshot.retry_count", 2)
         self.screenshot_retry_delay = self.config.get("screenshot.retry_delay", 0.5)
 
+        self.fallback_restore = self.config.get("screenshot.on_fallback.restore", True)
+        self.fallback_foreground = self.config.get("screenshot.on_fallback.foreground", False)
+        self.fallback_maximize = self.config.get("screenshot.on_fallback.maximize", False)
+
         self._screenshot_callbacks: List[Callable] = []
         self._lock = threading.Lock()
         self._last_screenshots: Dict[int, str] = {}
         self._polling_count: int = 0
+        self._is_polling: bool = False
 
         if not os.path.exists(self.storage_path):
             os.makedirs(self.storage_path, exist_ok=True)
@@ -59,6 +64,15 @@ class ScreenshotManager:
         self.logger.info(f"  定时轮询间隔: {self.screenshot_interval} 秒")
         self.logger.info(f"  截图重试次数: {self.screenshot_retry_count} 次")
         self.logger.info(f"  截图重试延迟: {self.screenshot_retry_delay} 秒")
+        self.logger.info("-"*70)
+        self.logger.info("  截图策略:")
+        self.logger.info("    - 第一次尝试: 不使用任何窗口操作参数（保持原窗口大小）")
+        self.logger.info("    - 重试时: 使用备用策略（on_fallback 配置）")
+        self.logger.info("-"*70)
+        self.logger.info("  备用策略 (on_fallback):")
+        self.logger.info(f"    - restore: {self.fallback_restore} (恢复最小化窗口)")
+        self.logger.info(f"    - foreground: {self.fallback_foreground} (带到前台)")
+        self.logger.info(f"    - maximize: {self.fallback_maximize} (最大化)")
         self.logger.info("="*70 + "\n")
 
     def register_screenshot_callback(self, callback: Callable):
@@ -72,6 +86,9 @@ class ScreenshotManager:
             if callback in self._screenshot_callbacks:
                 self._screenshot_callbacks.remove(callback)
                 self.logger.info(f"[回调注销] 已注销截图回调: {callback}")
+
+    def is_polling(self) -> bool:
+        return self._is_polling
 
     def _notify_screenshot_callbacks(self, window_id: int, screenshot_path: str, timestamp: datetime):
         self.logger.info(f"\n  [回调通知] 准备通知截图回调: window_id={window_id}")
@@ -120,8 +137,22 @@ class ScreenshotManager:
 
             self.logger.info(f"  [截图] 尝试 {attempt_num}/{self.screenshot_retry_count + 1}...")
 
+            if attempt_num == 1:
+                self.logger.info(f"  [截图] 策略: 不使用任何窗口操作参数（保持原窗口大小）")
+                maximize = False
+                foreground = False
+                restore = False
+            else:
+                self.logger.info(f"  [截图] 策略: 重试时使用备用策略（on_fallback 配置）")
+                maximize = self.fallback_maximize
+                foreground = self.fallback_foreground
+                restore = self.fallback_restore
+
+            self.logger.info(f"  [截图] 参数: maximize={maximize}, foreground={foreground}, restore={restore}")
+
             success, message = self.window_manager.screenshot_window(
-                window_id, screenshot_path, prepare_window=True
+                window_id, screenshot_path, prepare_window=True,
+                maximize=maximize, foreground=foreground, restore=restore
             )
 
             if success and os.path.exists(screenshot_path):
@@ -338,6 +369,7 @@ class ScreenshotManager:
             self._scheduled_screenshot_task,
             self.screenshot_interval
         ):
+            self._is_polling = True
             self.logger.info(f"  [定时截图] ✓ 任务添加成功，将每 {self.screenshot_interval} 秒执行一次")
         else:
             self.logger.error("  [定时截图] ✗ 任务添加失败!")
@@ -346,6 +378,7 @@ class ScreenshotManager:
         job_id = "scheduled_screenshots"
         self.logger.info(f"[定时截图] 停止定时截图任务: {job_id}")
         self.scheduler.remove_job(job_id)
+        self._is_polling = False
         self.logger.info("[定时截图] 任务已停止")
 
     def cleanup_old_screenshots(self):

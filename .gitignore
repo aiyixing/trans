@@ -4,3 +4,4 @@ __pycache__/
 logs/
 screenshots/
 test_screenshot*.png
+test_new_params/

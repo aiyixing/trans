@@ -28,12 +28,16 @@ class WindowManager:
     def raise_window(self, window_id: int) -> Tuple[bool, str]:
         with self._lock:
             self.logger.info(f"  [激活窗口] 尝试激活窗口: ID={window_id}")
+            start_time = time.time()
+
             success, message = self.gui_tool.raise_window(window_id)
 
+            elapsed = time.time() - start_time
+
             if success:
-                self.logger.info(f"  [激活窗口] ✓ 窗口激活成功: ID={window_id}")
+                self.logger.info(f"  [激活窗口] ✓ 窗口激活成功 (耗时: {elapsed:.2f}秒): ID={window_id}")
             else:
-                self.logger.warning(f"  [激活窗口] ✗ 窗口激活失败: ID={window_id}, 原因: {message}")
+                self.logger.warning(f"  [激活窗口] ✗ 窗口激活失败 (耗时: {elapsed:.2f}秒): ID={window_id}, 原因: {message}")
 
             return success, message
 
@@ -76,67 +80,10 @@ class WindowManager:
 
             return success, message
 
-    def prepare_window_for_screenshot(self, window_id: int, window_title: str = "Unknown") -> Tuple[bool, str]:
-        self.logger.info(f"\n{'='*50}")
-        self.logger.info(f"  [窗口准备] 准备截图: ID={window_id}, 标题={window_title}")
-        self.logger.info(f"{'='*50}")
-
-        self.logger.info(f"\n  [窗口准备] 步骤 1: 尝试激活窗口...")
-        raise_success, raise_msg = self.raise_window(window_id)
-
-        if raise_success:
-            self.logger.info(f"  [窗口准备] ✓ 窗口激活成功")
-            self.logger.info(f"  [窗口准备] 等待 0.3 秒确保窗口稳定...")
-            time.sleep(0.3)
-            return True, "窗口准备完成"
-
-        self.logger.warning(f"  [窗口准备] ✗ 激活窗口失败: {raise_msg}")
-        self.logger.info(f"  [窗口准备] 步骤 2: 尝试其他方法...")
-
-        self.logger.info(f"  [窗口准备] 步骤 2a: 尝试最大化窗口...")
-        max_success, max_msg = self.maximize_window(window_id)
-
-        if max_success:
-            self.logger.info(f"  [窗口准备] ✓ 最大化窗口成功")
-            self.logger.info(f"  [窗口准备] 等待 0.3 秒确保窗口稳定...")
-            time.sleep(0.3)
-
-            self.logger.info(f"  [窗口准备] 步骤 2b: 再次激活窗口...")
-            raise_success2, raise_msg2 = self.raise_window(window_id)
-
-            if raise_success2:
-                self.logger.info(f"  [窗口准备] ✓ 再次激活成功")
-                return True, "窗口准备完成（最大化后激活）"
-            else:
-                self.logger.warning(f"  [窗口准备] ⚠ 再次激活失败，但继续尝试截图")
-                return True, "最大化成功，尝试截图"
-
-        self.logger.warning(f"  [窗口准备] ✗ 最大化窗口也失败: {max_msg}")
-        self.logger.info(f"  [窗口准备] 步骤 3: 尝试恢复窗口...")
-
-        restore_success, restore_msg = self.restore_window(window_id)
-
-        if restore_success:
-            self.logger.info(f"  [窗口准备] ✓ 恢复窗口成功")
-            self.logger.info(f"  [窗口准备] 等待 0.3 秒确保窗口稳定...")
-            time.sleep(0.3)
-
-            self.logger.info(f"  [窗口准备] 步骤 3a: 再次激活窗口...")
-            raise_success3, raise_msg3 = self.raise_window(window_id)
-
-            if raise_success3:
-                self.logger.info(f"  [窗口准备] ✓ 再次激活成功")
-                return True, "窗口准备完成（恢复后激活）"
-            else:
-                self.logger.warning(f"  [窗口准备] ⚠ 再次激活失败，但继续尝试截图")
-                return True, "恢复成功，尝试截图"
-
-        self.logger.warning(f"  [窗口准备] ✗ 所有方法都失败了")
-        self.logger.warning(f"  [窗口准备] ⚠ 但仍将尝试直接截图...")
-        return True, "所有准备方法失败，尝试直接截图"
-
     def screenshot_window(self, window_id: int, output_path: str, grid: bool = False,
-                          cell: Optional[str] = None, prepare_window: bool = True) -> Tuple[bool, str]:
+                          cell: Optional[str] = None, prepare_window: bool = True,
+                          maximize: bool = True, foreground: bool = False,
+                          restore: bool = False) -> Tuple[bool, str]:
         with self._lock:
             window_info = self.get_window_info(window_id)
             window_title = window_info.get('title', 'Unknown') if window_info else 'Unknown'
@@ -148,25 +95,40 @@ class WindowManager:
             self.logger.info(f"{'='*60}")
 
             if prepare_window:
-                self.logger.info(f"\n  [截图流程] 阶段 1: 准备窗口...")
-                prepare_success, prepare_msg = self.prepare_window_for_screenshot(window_id, window_title)
-                self.logger.info(f"  [截图流程] 窗口准备结果: {prepare_msg}")
+                self.logger.info(f"\n  [截图流程] 阶段 1: 准备窗口参数...")
+                self.logger.info(f"  [截图流程]   - maximize: {maximize} (截图时最大化)")
+                self.logger.info(f"  [截图流程]   - foreground: {foreground} (截图时带到前台)")
+                self.logger.info(f"  [截图流程]   - restore: {restore} (截图时恢复)")
+                self.logger.info(f"\n  [截图流程] ⚠ 使用 gui-tool 截图新参数，不需要单独调用 raise_window")
+            else:
+                self.logger.info(f"\n  [截图流程] 跳过窗口准备，直接截图")
 
-            self.logger.info(f"\n  [截图流程] 阶段 2: 执行截图命令...")
-            success, message = self.gui_tool.screenshot_window(window_id, output_path, grid, cell)
+            self.logger.info(f"\n  [截图流程] 阶段 2: 执行截图命令（使用新参数）...")
+            self.logger.info(f"  [截图流程] 命令: gui-tool screenshot --window-id {window_id} "
+                           f"{'--maximize' if maximize else ''} "
+                           f"{'--foreground' if foreground else ''} "
+                           f"{'--restore' if restore else ''} "
+                           f"--output {output_path}")
+
+            start_time = time.time()
+            success, message = self.gui_tool.screenshot_window(
+                window_id, output_path, grid, cell,
+                maximize=maximize, foreground=foreground, restore=restore
+            )
+            elapsed = time.time() - start_time
 
             if success:
                 if os.path.exists(output_path):
                     file_size = os.path.getsize(output_path)
-                    self.logger.info(f"  [截图流程] ✓ 截图成功!")
+                    self.logger.info(f"  [截图流程] ✓ 截图成功! (耗时: {elapsed:.2f}秒)")
                     self.logger.info(f"  [截图流程] 保存路径: {output_path}")
                     self.logger.info(f"  [截图流程] 文件大小: {file_size} 字节")
                 else:
-                    self.logger.warning(f"  [截图流程] ⚠ 命令返回成功但文件不存在")
+                    self.logger.warning(f"  [截图流程] ⚠ 命令返回成功但文件不存在 (耗时: {elapsed:.2f}秒)")
                     success = False
                     message = "文件不存在"
             else:
-                self.logger.error(f"  [截图流程] ✗ 截图失败!")
+                self.logger.error(f"  [截图流程] ✗ 截图失败! (耗时: {elapsed:.2f}秒)")
                 self.logger.error(f"  [截图流程] 失败原因: {message}")
 
             return success, message

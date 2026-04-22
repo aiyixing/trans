@@ -2,7 +2,6 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
-from src.core.window_manager import get_window_manager
 from src.utils.config_loader import get_config
 from src.utils.gui_tool_wrapper import get_gui_tool
 from src.utils.logger import get_logger
@@ -25,10 +24,8 @@ class ProcessMonitor:
         self.config = get_config()
         self.gui_tool = get_gui_tool()
         self.logger = get_logger()
-        self.window_manager = get_window_manager()
         self.target_process = self.config.get("process_monitor.target_process", "Trae CN.exe")
         self.check_interval = self.config.get("process_monitor.check_interval", 5)
-        self.window_maximize = self.config.get("process_monitor.window_maximize", True)
 
         self._monitored_windows: Dict[int, Dict[str, Any]] = {}
         self._monitoring = False
@@ -43,7 +40,6 @@ class ProcessMonitor:
         self.logger.info("="*70)
         self.logger.info(f"  目标进程: {self.target_process}")
         self.logger.info(f"  检查间隔: {self.check_interval} 秒")
-        self.logger.info(f"  新窗口自动最大化: {self.window_maximize}")
         self.logger.info("="*70 + "\n")
 
     def get_all_windows(self) -> List[Dict[str, Any]]:
@@ -71,21 +67,6 @@ class ProcessMonitor:
         self.logger.info(f"  [新窗口检测] 发现新窗口: ID={window_id}")
         self.logger.info(f"  [新窗口检测] 标题: {window_title}")
         self.logger.info(f"{'='*60}")
-
-        if self.window_maximize:
-            self.logger.info(f"\n  [新窗口处理] 配置要求最大化新窗口...")
-            self.logger.info(f"  [新窗口处理] 步骤 1: 激活窗口...")
-
-            success, message = self.window_manager.maximize_window(window_id)
-
-            if success:
-                self.logger.info(f"  [新窗口处理] ✓ 窗口已成功最大化")
-            else:
-                self.logger.warning(f"  [新窗口处理] ⚠ 窗口最大化失败: {message}")
-                self.logger.warning(f"  [新窗口处理] 但仍将继续监控此窗口")
-        else:
-            self.logger.info(f"\n  [新窗口处理] 配置设置为不自动最大化，跳过")
-
         self.logger.info(f"\n  [新窗口处理] ✓ 窗口已添加到监控列表\n")
 
     def update_monitored_windows(self):

@@ -16,6 +16,7 @@ from src.interaction.gui_controller import GUIController, get_gui_controller
 from src.interaction.interrupt_handler import InterruptHandler, get_interrupt_handler
 from src.interaction.task_sender import TaskSender, get_task_sender
 from src.utils.config_loader import ConfigLoader, get_config
+from src.utils.hotkey_manager import HotkeyManager, get_hotkey_manager
 from src.utils.logger import Logger, get_logger
 
 
@@ -35,9 +36,11 @@ class GUIMonitorApp:
         self.task_sender = get_task_sender()
         self.interrupt_handler = get_interrupt_handler()
         self.callback_manager = get_callback_manager()
+        self.hotkey_manager = get_hotkey_manager()
 
         self._running = False
         self._setup_callbacks()
+        self._setup_hotkeys()
 
     def _setup_callbacks(self):
         def on_screenshot_taken(window_id: int, path: str, timestamp: datetime):
@@ -67,8 +70,59 @@ class GUIMonitorApp:
             lambda wid, path, ts: self.callback_manager.trigger_screenshot_taken(wid, path, ts)
         )
 
+    def _setup_hotkeys(self):
+        def on_emergency_exit():
+            self.logger.critical("[紧急终止] 执行紧急退出...")
+            self.stop()
+
+        def on_pause():
+            self.logger.info("[暂停] 暂停定时轮询...")
+            self.screenshot_manager.stop_scheduled_screenshots()
+
+        def on_resume():
+            self.logger.info("[继续] 继续定时轮询...")
+            self.screenshot_manager.start_scheduled_screenshots()
+
+        def on_show_status():
+            self._print_status()
+
+        self.hotkey_manager.set_on_exit(on_emergency_exit)
+        self.hotkey_manager.set_on_pause(on_pause)
+        self.hotkey_manager.set_on_resume(on_resume)
+        self.hotkey_manager.set_on_status(on_show_status)
+
+    def _print_status(self):
+        print("\n" + "="*70)
+        print("  [当前状态]")
+        print("="*70)
+        print(f"  服务运行状态: {'运行中' if self._running else '已停止'}")
+        print(f"  定时轮询状态: {'运行中' if self.screenshot_manager.is_polling() else '已停止'}")
+        print(f"  快捷键监听: {'运行中' if self.hotkey_manager.is_listening() else '已停止'}")
+        print(f"  轮询暂停状态: {'已暂停' if self.hotkey_manager.is_paused() else '正常运行'}")
+        print(f"  进程监控状态: {'运行中' if self.process_monitor.is_monitoring() else '已停止'}")
+
+        monitored = self.process_monitor.get_monitored_windows()
+        print(f"  监控窗口数量: {len(monitored)}")
+        for wid, winfo in monitored.items():
+            title = winfo.get('title', 'N/A')
+            print(f"    - ID: {wid}, 标题: {title}")
+
+        print("="*70)
+
+        self.logger.info("="*70)
+        self.logger.info("  [当前状态]")
+        self.logger.info("="*70)
+        self.logger.info(f"  服务运行状态: {'运行中' if self._running else '已停止'}")
+        self.logger.info(f"  定时轮询状态: {'运行中' if self.screenshot_manager.is_polling() else '已停止'}")
+        self.logger.info(f"  快捷键监听: {'运行中' if self.hotkey_manager.is_listening() else '已停止'}")
+        self.logger.info(f"  轮询暂停状态: {'已暂停' if self.hotkey_manager.is_paused() else '正常运行'}")
+        self.logger.info(f"  进程监控状态: {'运行中' if self.process_monitor.is_monitoring() else '已停止'}")
+        self.logger.info(f"  监控窗口数量: {len(monitored)}")
+
     def start(self):
         self.logger.info("Starting GUI Monitor Application...")
+
+        self.hotkey_manager.start_listening()
 
         self.process_monitor.start_monitoring()
         time.sleep(1)
@@ -76,18 +130,18 @@ class GUIMonitorApp:
         monitored_windows = self.process_monitor.get_monitored_windows()
         self.logger.info(f"Found {len(monitored_windows)} monitored windows")
 
-        if self.config.get("process_monitor.window_maximize", True):
-            for window_id in monitored_windows.keys():
-                self.window_manager.maximize_window(window_id)
-
         self.scheduler.start()
         self.screenshot_manager.start_scheduled_screenshots()
 
         self._running = True
         self.logger.info("GUI Monitor Application started successfully")
 
+        self._print_status()
+
     def stop(self):
         self.logger.info("Stopping GUI Monitor Application...")
+
+        self.hotkey_manager.stop_listening()
 
         self.screenshot_manager.stop_scheduled_screenshots()
         self.scheduler.stop()
