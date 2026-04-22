@@ -1,0 +1,38 @@
+process_monitor:
+  target_process: "Trae CN.exe"
+  check_interval: 5
+
+scheduler:
+  screenshot_interval: 10
+  max_concurrent_windows: 5
+
+screenshot:
+  storage_path: "./screenshots"
+  max_retention_days: 7
+  file_format: "png"
+  retry_count: 2
+  retry_delay: 0.5
+  on_fallback:
+    restore: true
+    foreground: false
+    maximize: false
+
+detection:
+  ui_change_threshold: 0.95
+  deadlock_threshold: 300
+  unresponsive_threshold: 120
+
+alert:
+  enabled: true
+  channels: ["console", "log"]
+  log_level: "WARNING"
+
+interaction:
+  default_timeout: 30
+  max_attempts: 3
+
+logging:
+  level: "INFO"
+  file_path: "./logs"
+  max_file_size_mb: 10
+  backup_count: 5

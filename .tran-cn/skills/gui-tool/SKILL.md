@@ -26,6 +26,15 @@ gui-tool screenshot --window "Firefox" --grid 6x4 --output /tmp/grid.png
 # Zoom into a specific cell
 gui-tool screenshot --window-id 123 --grid --cell B2 --output /tmp/zoom.png
 
+# Restore minimized window and take screenshot
+gui-tool screenshot --window "Notepad" --restore --output /tmp/restore.png
+
+# Maximize window and take screenshot
+gui-tool screenshot --window "Firefox" --maximize --output /tmp/maximize.png
+
+# Bring window to foreground and take screenshot
+gui-tool screenshot --window "Chrome" --foreground --output /tmp/foreground.png
+
 # List all open windows (IDs, titles, PIDs, process names, and bounds)
 gui-tool windows list
 
