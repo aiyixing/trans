@@ -11,6 +11,8 @@ screenshot:
   storage_path: "./screenshots"
   max_retention_days: 7
   file_format: "png"
+  retry_count: 2
+  retry_delay: 0.5
 
 detection:
   ui_change_threshold: 0.95
