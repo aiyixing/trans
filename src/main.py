@@ -1,0 +1,252 @@
+import argparse
+import sys
+import time
+from datetime import datetime
+from typing import List, Optional
+
+from src.callbacks.callback_manager import CallbackManager, CallbackType, get_callback_manager
+from src.core.process_monitor import ProcessMonitor, get_process_monitor
+from src.core.scheduler import Scheduler, get_scheduler
+from src.core.window_manager import WindowManager, get_window_manager
+from src.detection.alert_system import AlertSystem, AlertType, get_alert_system
+from src.detection.image_comparator import ImageComparator, get_image_comparator
+from src.detection.screenshot_manager import ScreenshotManager, get_screenshot_manager
+from src.detection.ui_analyzer import UIAnalyzer, get_ui_analyzer
+from src.interaction.gui_controller import GUIController, get_gui_controller
+from src.interaction.interrupt_handler import InterruptHandler, get_interrupt_handler
+from src.interaction.task_sender import TaskSender, get_task_sender
+from src.utils.config_loader import ConfigLoader, get_config
+from src.utils.logger import Logger, get_logger
+
+
+class GUIMonitorApp:
+    def __init__(self):
+        self.logger = get_logger()
+        self.config = get_config()
+
+        self.process_monitor = get_process_monitor()
+        self.window_manager = get_window_manager()
+        self.scheduler = get_scheduler()
+        self.screenshot_manager = get_screenshot_manager()
+        self.image_comparator = get_image_comparator()
+        self.ui_analyzer = get_ui_analyzer()
+        self.alert_system = get_alert_system()
+        self.gui_controller = get_gui_controller()
+        self.task_sender = get_task_sender()
+        self.interrupt_handler = get_interrupt_handler()
+        self.callback_manager = get_callback_manager()
+
+        self._running = False
+        self._setup_callbacks()
+
+    def _setup_callbacks(self):
+        def on_screenshot_taken(window_id: int, path: str, timestamp: datetime):
+            self.logger.info(f"Screenshot taken: window={window_id}, path={path}")
+
+            last_entry = self.image_comparator.get_last_screenshot(window_id)
+            if last_entry:
+                last_path, _ = last_entry
+                has_changed, similarity = self.image_comparator.compare_with_previous(window_id, path)
+
+                if has_changed:
+                    self.logger.info(f"UI change detected for window {window_id}, similarity={similarity:.4f}")
+                    self.alert_system.alert_ui_change(window_id, similarity)
+                    self.callback_manager.trigger_ui_change_detected(window_id, similarity)
+
+            if self.image_comparator.check_deadlock(window_id):
+                self.alert_system.alert_deadlock(window_id, 300)
+                self.callback_manager.trigger_deadlock_detected(window_id, 300)
+
+        def on_alert_raised(alert):
+            self.logger.warning(f"Alert: {alert}")
+
+        self.callback_manager.on_screenshot_taken(on_screenshot_taken)
+        self.callback_manager.on_alert_raised(on_alert_raised)
+
+        self.screenshot_manager.register_screenshot_callback(
+            lambda wid, path, ts: self.callback_manager.trigger_screenshot_taken(wid, path, ts)
+        )
+
+    def start(self):
+        self.logger.info("Starting GUI Monitor Application...")
+
+        self.process_monitor.start_monitoring()
+        time.sleep(1)
+
+        monitored_windows = self.process_monitor.get_monitored_windows()
+        self.logger.info(f"Found {len(monitored_windows)} monitored windows")
+
+        if self.config.get("process_monitor.window_maximize", True):
+            for window_id in monitored_windows.keys():
+                self.window_manager.maximize_window(window_id)
+
+        self.scheduler.start()
+        self.screenshot_manager.start_scheduled_screenshots()
+
+        self._running = True
+        self.logger.info("GUI Monitor Application started successfully")
+
+    def stop(self):
+        self.logger.info("Stopping GUI Monitor Application...")
+
+        self.screenshot_manager.stop_scheduled_screenshots()
+        self.scheduler.stop()
+        self.process_monitor.stop_monitoring()
+
+        self._running = False
+        self.logger.info("GUI Monitor Application stopped")
+
+    def list_windows(self) -> List[dict]:
+        windows = self.process_monitor.get_target_windows()
+        self.logger.info(f"Found {len(windows)} target windows")
+
+        for i, win in enumerate(windows):
+            print(f"{i + 1}. ID: {win.get('id')}, Title: {win.get('title', 'N/A')}, "
+                  f"PID: {win.get('pid', 'N/A')}, Process: {win.get('process', 'N/A')}")
+
+        return windows
+
+    def take_screenshot(self, window_id: int, output_path: Optional[str] = None) -> Optional[str]:
+        if output_path:
+            success = self.window_manager.screenshot_window(window_id, output_path)
+            return output_path if success else None
+        else:
+            return self.screenshot_manager.take_screenshot(window_id)
+
+    def send_task(self, window_id: int, task_text: str) -> dict:
+        self.logger.info(f"Sending task to window {window_id}")
+        result = self.task_sender.send_task(window_id, task_text)
+        self.callback_manager.trigger_task_sent(window_id, result)
+        return result
+
+    def interrupt_task(self, window_id: int) -> dict:
+        self.logger.info(f"Interrupting task in window {window_id}")
+        result = self.interrupt_handler.interrupt_task(window_id)
+        self.callback_manager.trigger_task_interrupted(window_id, result)
+        return result
+
+    def analyze_window(self, window_id: int) -> dict:
+        self.logger.info(f"Analyzing window {window_id}")
+        analysis = self.ui_analyzer.analyze_window_state(window_id)
+
+        if analysis.get("unresponsive"):
+            self.alert_system.alert_unresponsive(window_id, 120)
+
+        if analysis.get("confirmation_prompt"):
+            prompt = analysis["confirmation_prompt"]
+            self.alert_system.alert_confirmation_prompt(window_id, prompt.get("cell", "N/A"))
+
+        return analysis
+
+    def show_alerts(self, count: int = 10):
+        alerts = self.alert_system.get_recent_alerts(count)
+        self.logger.info(f"Showing {len(alerts)} recent alerts")
+
+        for i, alert in enumerate(alerts):
+            print(f"{i + 1}. [{alert.timestamp.strftime('%H:%M:%S')}] [{alert.level.value}] "
+                  f"{alert.alert_type.value}: {alert.message}")
+
+        return alerts
+
+    def run_cli(self):
+        parser = argparse.ArgumentParser(
+            description="GUI Monitor - Monitor and interact with Trae CN.exe windows"
+        )
+
+        subparsers = parser.add_subparsers(dest="command", help="Available commands")
+
+        subparsers.add_parser("start", help="Start the monitoring service")
+        subparsers.add_parser("stop", help="Stop the monitoring service")
+        subparsers.add_parser("list", help="List all monitored windows")
+
+        screenshot_parser = subparsers.add_parser("screenshot", help="Take a screenshot of a window")
+        screenshot_parser.add_argument("--window-id", type=int, required=True, help="Window ID")
+        screenshot_parser.add_argument("--output", type=str, help="Output file path")
+
+        send_parser = subparsers.add_parser("send", help="Send a task to a window")
+        send_parser.add_argument("--window-id", type=int, required=True, help="Window ID")
+        send_parser.add_argument("--task", type=str, required=True, help="Task text to send")
+
+        interrupt_parser = subparsers.add_parser("interrupt", help="Interrupt a task in a window")
+        interrupt_parser.add_argument("--window-id", type=int, required=True, help="Window ID")
+
+        analyze_parser = subparsers.add_parser("analyze", help="Analyze a window's state")
+        analyze_parser.add_argument("--window-id", type=int, required=True, help="Window ID")
+
+        alerts_parser = subparsers.add_parser("alerts", help="Show recent alerts")
+        alerts_parser.add_argument("--count", type=int, default=10, help="Number of alerts to show")
+
+        subparsers.add_parser("status", help="Show current status")
+
+        args = parser.parse_args()
+
+        if args.command == "start":
+            self.start()
+            try:
+                while self._running:
+                    time.sleep(1)
+            except KeyboardInterrupt:
+                self.logger.info("Received keyboard interrupt")
+                self.stop()
+
+        elif args.command == "stop":
+            self.stop()
+
+        elif args.command == "list":
+            self.list_windows()
+
+        elif args.command == "screenshot":
+            result = self.take_screenshot(args.window_id, args.output)
+            if result:
+                print(f"Screenshot saved to: {result}")
+            else:
+                print("Failed to take screenshot")
+                sys.exit(1)
+
+        elif args.command == "send":
+            result = self.send_task(args.window_id, args.task)
+            if result["success"]:
+                print(f"Task sent successfully to window {args.window_id}")
+            else:
+                print(f"Failed to send task: {result['errors']}")
+                sys.exit(1)
+
+        elif args.command == "interrupt":
+            result = self.interrupt_task(args.window_id)
+            if result["success"]:
+                print(f"Task interrupted successfully in window {args.window_id}")
+            else:
+                print(f"Failed to interrupt task: {result['errors']}")
+                sys.exit(1)
+
+        elif args.command == "analyze":
+            analysis = self.analyze_window(args.window_id)
+            print(f"Window {args.window_id} analysis:")
+            print(f"  Unresponsive: {analysis.get('unresponsive', False)}")
+            print(f"  Confirmation prompt: {analysis.get('confirmation_prompt')}")
+
+        elif args.command == "alerts":
+            self.show_alerts(args.count)
+
+        elif args.command == "status":
+            print("GUI Monitor Status:")
+            print(f"  Process monitoring: {'Running' if self.process_monitor.is_monitoring() else 'Stopped'}")
+            print(f"  Scheduler: {'Running' if self.scheduler.is_running() else 'Stopped'}")
+
+            monitored = self.process_monitor.get_monitored_windows()
+            print(f"  Monitored windows: {len(monitored)}")
+
+            for wid, winfo in monitored.items():
+                print(f"    - ID: {wid}, Title: {winfo.get('title', 'N/A')}")
+
+        else:
+            parser.print_help()
+
+
+def main():
+    app = GUIMonitorApp()
+    app.run_cli()
+
+
+if __name__ == "__main__":
+    main()
