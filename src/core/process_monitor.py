@@ -8,7 +8,19 @@ from src.utils.logger import get_logger
 
 
 class ProcessMonitor:
+    _instance = None
+    _initialized = False
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
     def __init__(self):
+        if ProcessMonitor._initialized:
+            return
+        ProcessMonitor._initialized = True
+
         self.config = get_config()
         self.gui_tool = get_gui_tool()
         self.logger = get_logger()

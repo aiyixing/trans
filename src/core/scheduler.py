@@ -10,7 +10,19 @@ from src.utils.logger import get_logger
 
 
 class Scheduler:
+    _instance = None
+    _initialized = False
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
     def __init__(self):
+        if Scheduler._initialized:
+            return
+        Scheduler._initialized = True
+
         self.config = get_config()
         self.logger = get_logger()
         self.screenshot_interval = self.config.get("scheduler.screenshot_interval", 10)

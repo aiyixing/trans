@@ -6,7 +6,19 @@ from src.utils.logger import get_logger
 
 
 class WindowManager:
+    _instance = None
+    _initialized = False
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
     def __init__(self):
+        if WindowManager._initialized:
+            return
+        WindowManager._initialized = True
+
         self.gui_tool = get_gui_tool()
         self.logger = get_logger()
         self._lock = threading.Lock()
@@ -22,11 +34,6 @@ class WindowManager:
             return success
 
     def maximize_window(self, window_id: int) -> bool:
-        """
-        Note: gui-tool doesn't have a direct maximize command.
-        We'll use keyboard shortcuts to maximize the window.
-        On Windows: Win+Up arrow
-        """
         with self._lock:
             self.logger.info(f"Maximizing window: ID={window_id}")
 
@@ -69,10 +76,10 @@ class WindowManager:
     def screenshot_window(self, window_id: int, output_path: str, grid: bool = False,
                           cell: Optional[str] = None) -> bool:
         with self._lock:
-            self.logger.debug(f"Taking screenshot of window: ID={window_id}, Output={output_path}")
+            self.logger.info(f"Taking screenshot of window: ID={window_id}, Output={output_path}")
             success = self.gui_tool.screenshot_window(window_id, output_path, grid, cell)
             if success:
-                self.logger.debug(f"Screenshot taken successfully: ID={window_id}")
+                self.logger.info(f"Screenshot taken successfully: ID={window_id}")
             else:
                 self.logger.warning(f"Failed to take screenshot: ID={window_id}")
             return success

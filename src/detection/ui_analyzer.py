@@ -10,7 +10,19 @@ from src.utils.logger import get_logger
 
 
 class UIAnalyzer:
+    _instance = None
+    _initialized = False
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
     def __init__(self):
+        if UIAnalyzer._initialized:
+            return
+        UIAnalyzer._initialized = True
+
         self.config = get_config()
         self.logger = get_logger()
         self.gui_tool = get_gui_tool()
@@ -53,11 +65,6 @@ class UIAnalyzer:
         return self.window_manager.screenshot_window(window_id, output_path, grid=True, cell=cell)
 
     def analyze_grid_for_buttons(self, window_id: int) -> List[Dict[str, Any]]:
-        """
-        Analyze the window grid to identify potential buttons.
-        This is a simplified version - in a real implementation,
-        you would use more sophisticated image analysis.
-        """
         self.logger.info(f"Analyzing grid for buttons in window {window_id}")
 
         temp_path = os.path.join(os.getcwd(), "temp_grid_analysis.png")
@@ -87,10 +94,6 @@ class UIAnalyzer:
         return potential_buttons
 
     def detect_user_confirmation_prompt(self, window_id: int) -> Optional[Dict[str, Any]]:
-        """
-        Detect if there's a user confirmation prompt (e.g., OK button, confirmation dialog).
-        Returns the cell location if found.
-        """
         self.logger.info(f"Checking for user confirmation prompt in window {window_id}")
 
         buttons = self.analyze_grid_for_buttons(window_id)
@@ -114,9 +117,6 @@ class UIAnalyzer:
         return None
 
     def check_button_color_change(self, window_id: int, cell: str) -> bool:
-        """
-        Check if a button's color has changed (e.g., send button after task completion).
-        """
         self._init_window_state(window_id)
         self.logger.info(f"Checking button color change at cell {cell} in window {window_id}")
 
@@ -162,15 +162,9 @@ class UIAnalyzer:
         return False
 
     def detect_task_completion(self, window_id: int, send_button_cell: str = "F6") -> bool:
-        """
-        Detect if a task has completed by checking if the send button color has changed.
-        """
         return self.check_button_color_change(window_id, send_button_cell)
 
     def analyze_window_state(self, window_id: int) -> Dict[str, Any]:
-        """
-        Perform a comprehensive analysis of the window state.
-        """
         self.logger.info(f"Analyzing window state for window {window_id}")
 
         analysis_result = {

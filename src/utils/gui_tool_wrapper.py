@@ -6,7 +6,19 @@ from src.utils.logger import get_logger
 
 
 class GUIToolWrapper:
+    _instance = None
+    _initialized = False
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
     def __init__(self):
+        if GUIToolWrapper._initialized:
+            return
+        GUIToolWrapper._initialized = True
+
         self.logger = get_logger()
 
     def _run_command(self, command: List[str]) -> Dict[str, Any]:

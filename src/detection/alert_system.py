@@ -50,7 +50,19 @@ class Alert:
 
 
 class AlertSystem:
+    _instance = None
+    _initialized = False
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
     def __init__(self):
+        if AlertSystem._initialized:
+            return
+        AlertSystem._initialized = True
+
         self.config = get_config()
         self.logger = get_logger()
         self.enabled = self.config.get("alert.enabled", True)
