@@ -121,7 +121,7 @@ class ScreenshotManager:
             self.logger.info(f"  [截图] 尝试 {attempt_num}/{self.screenshot_retry_count + 1}...")
 
             success, message = self.window_manager.screenshot_window(
-                window_id, screenshot_path, raise_first=True
+                window_id, screenshot_path, prepare_window=True
             )
 
             if success and os.path.exists(screenshot_path):
