@@ -102,7 +102,7 @@ class GUIMonitorApp:
 
         for i, win in enumerate(windows):
             print(f"{i + 1}. ID: {win.get('id')}, Title: {win.get('title', 'N/A')}, "
-                  f"PID: {win.get('pid', 'N/A')}, Process: {win.get('process_name', 'N/A')}")
+                  f"PID: {win.get('pid', 'N/A')}, Process: {win.get('process', 'N/A')}")
 
         return windows
 

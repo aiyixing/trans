@@ -29,7 +29,7 @@ class ProcessMonitor:
         target_windows = []
 
         for window in all_windows:
-            process_name = window.get("process_name", "").lower()
+            process_name = window.get("process", "").lower()
             target_lower = self.target_process.lower()
 
             if target_lower in process_name or process_name == target_lower:
