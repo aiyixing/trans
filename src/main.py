@@ -15,7 +15,10 @@ from src.detection.ui_analyzer import UIAnalyzer, get_ui_analyzer
 from src.interaction.gui_controller import GUIController, get_gui_controller
 from src.interaction.interrupt_handler import InterruptHandler, get_interrupt_handler
 from src.interaction.task_sender import TaskSender, get_task_sender
+from src.services.input_region_service import InputRegionService, get_input_region_service
+from src.services.trae_window_service import TraeWindowService, get_trae_window_service
 from src.utils.config_loader import ConfigLoader, get_config
+from src.utils.coordinate_calculator import CoordinateCalculator, get_coordinate_calculator
 from src.utils.hotkey_manager import HotkeyManager, get_hotkey_manager
 from src.utils.logger import Logger, get_logger
 
@@ -37,6 +40,10 @@ class GUIMonitorApp:
         self.interrupt_handler = get_interrupt_handler()
         self.callback_manager = get_callback_manager()
         self.hotkey_manager = get_hotkey_manager()
+        
+        self.trae_window_service = get_trae_window_service()
+        self.input_region_service = get_input_region_service()
+        self.coordinate_calculator = get_coordinate_calculator()
 
         self._running = False
         self._setup_callbacks()
@@ -202,6 +209,74 @@ class GUIMonitorApp:
 
         return alerts
 
+    def trae_list_projects(self) -> List[dict]:
+        self.logger.info("执行 trae-list: 列出已打开的Trae项目")
+        
+        projects = self.trae_window_service.list_opened_projects()
+        
+        formatted_output = self.trae_window_service.format_project_list(projects)
+        print(formatted_output)
+        
+        return projects
+
+    def trae_project_info(self, folder_path: str) -> Optional[dict]:
+        self.logger.info(f"执行 trae-info: 获取项目信息 - {folder_path}")
+        
+        project_info = self.trae_window_service.get_project_input_region(folder_path)
+        
+        if project_info:
+            formatted_output = self.trae_window_service.format_project_info(project_info)
+            print(formatted_output)
+        else:
+            print(f"\n{'='*70}")
+            print(f"  错误: 未找到路径为 '{folder_path}' 的项目")
+            print(f"{'='*70}\n")
+        
+        return project_info
+
+    def trae_input_region(self, folder_path: str) -> Optional[dict]:
+        self.logger.info(f"执行 trae-input: 获取输入区域 - {folder_path}")
+        
+        input_region = self.trae_window_service.get_project_input_region(folder_path)
+        
+        if input_region and "input_region" in input_region:
+            region = input_region["input_region"]
+            formatted_info = self.input_region_service.format_region_info(region)
+            print(formatted_info)
+            
+            return input_region
+        else:
+            print(f"\n{'='*70}")
+            print(f"  错误: 未找到路径为 '{folder_path}' 的项目")
+            print(f"{'='*70}\n")
+            return None
+
+    def trae_sync_windows(self) -> dict:
+        self.logger.info("执行 trae-sync: 同步实际窗口")
+        
+        sync_result = self.trae_window_service.sync_with_actual_windows()
+        
+        print("\n" + "="*70)
+        print("  窗口同步结果")
+        print("="*70)
+        print(f"  storage.json中窗口数: {sync_result['total_storage_windows']}")
+        print(f"  实际Windows窗口数: {sync_result['total_actual_windows']}")
+        print(f"  匹配的窗口数: {len(sync_result['matched'])}")
+        
+        if sync_result["unmatched_storage"]:
+            print(f"\n  仅在storage.json中存在的窗口:")
+            for proj in sync_result["unmatched_storage"]:
+                print(f"    - {proj['folder_path']}")
+        
+        if sync_result["unmatched_actual"]:
+            print(f"\n  仅在实际窗口中存在的Trae窗口:")
+            for win in sync_result["unmatched_actual"]:
+                print(f"    - ID: {win.get('id')}, 标题: {win.get('title', 'N/A')}")
+        
+        print("="*70 + "\n")
+        
+        return sync_result
+
     def run_cli(self):
         parser = argparse.ArgumentParser(
             description="GUI Monitor - Monitor and interact with Trae CN.exe windows"
@@ -231,6 +306,16 @@ class GUIMonitorApp:
         alerts_parser.add_argument("--count", type=int, default=10, help="Number of alerts to show")
 
         subparsers.add_parser("status", help="Show current status")
+
+        subparsers.add_parser("trae-list", help="List all opened Trae projects from storage.json")
+
+        trae_info_parser = subparsers.add_parser("trae-info", help="Show detailed info for a specific Trae project")
+        trae_info_parser.add_argument("--project", type=str, required=True, help="Project folder path (e.g., c:\\project\\yimia\\gui\\trans)")
+
+        trae_input_parser = subparsers.add_parser("trae-input", help="Show input box region for a specific Trae project")
+        trae_input_parser.add_argument("--project", type=str, required=True, help="Project folder path")
+
+        subparsers.add_parser("trae-sync", help="Sync storage.json data with actual Windows windows")
 
         args = parser.parse_args()
 
@@ -292,6 +377,24 @@ class GUIMonitorApp:
 
             for wid, winfo in monitored.items():
                 print(f"    - ID: {wid}, Title: {winfo.get('title', 'N/A')}")
+
+        elif args.command == "trae-list":
+            projects = self.trae_list_projects()
+            if not projects:
+                print("\n提示: 未找到已打开的Trae项目。请确保Trae CN正在运行且已打开项目。")
+
+        elif args.command == "trae-info":
+            result = self.trae_project_info(args.project)
+            if not result:
+                sys.exit(1)
+
+        elif args.command == "trae-input":
+            result = self.trae_input_region(args.project)
+            if not result:
+                sys.exit(1)
+
+        elif args.command == "trae-sync":
+            self.trae_sync_windows()
 
         else:
             parser.print_help()

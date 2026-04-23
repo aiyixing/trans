@@ -36,3 +36,19 @@ logging:
   file_path: "./logs"
   max_file_size_mb: 10
   backup_count: 5
+
+trae:
+  data_directory: "${APPDATA}/Trae CN"
+  
+  window:
+    input_box:
+      bottom_margin_ratio: 0.15
+      height_ratio: 0.08
+      width_ratio: 0.7
+      horizontal_offset: 0.0
+  
+  paths:
+    global_storage: "globalStorage"
+    workspace_storage: "workspaceStorage"
+    storage_json: "globalStorage/storage.json"
+    state_vscdb: "globalStorage/state.vscdb"
