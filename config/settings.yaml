@@ -38,7 +38,7 @@ logging:
   backup_count: 5
 
 trae:
-  data_directory: "${APPDATA}/Trae CN"
+  data_directory: "${APPDATA}/Trae CN/User"
   
   window:
     input_box:

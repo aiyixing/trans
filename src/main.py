@@ -17,6 +17,7 @@ from src.interaction.interrupt_handler import InterruptHandler, get_interrupt_ha
 from src.interaction.task_sender import TaskSender, get_task_sender
 from src.services.input_region_service import InputRegionService, get_input_region_service
 from src.services.trae_window_service import TraeWindowService, get_trae_window_service
+from src.core.trae_data_parser import TraeDataParser, get_trae_data_parser
 from src.utils.config_loader import ConfigLoader, get_config
 from src.utils.coordinate_calculator import CoordinateCalculator, get_coordinate_calculator
 from src.utils.hotkey_manager import HotkeyManager, get_hotkey_manager
@@ -41,6 +42,7 @@ class GUIMonitorApp:
         self.callback_manager = get_callback_manager()
         self.hotkey_manager = get_hotkey_manager()
         
+        self.data_parser = get_trae_data_parser()
         self.trae_window_service = get_trae_window_service()
         self.input_region_service = get_input_region_service()
         self.coordinate_calculator = get_coordinate_calculator()
@@ -379,21 +381,33 @@ class GUIMonitorApp:
                 print(f"    - ID: {wid}, Title: {winfo.get('title', 'N/A')}")
 
         elif args.command == "trae-list":
+            if not self.data_parser.is_storage_json_available():
+                print(self.data_parser.get_availability_error_message())
+                sys.exit(1)
             projects = self.trae_list_projects()
             if not projects:
-                print("\n提示: 未找到已打开的Trae项目。请确保Trae CN正在运行且已打开项目。")
+                print("\n提示: storage.json存在但未找到已打开的项目。请确保Trae CN中已打开至少一个项目。")
 
         elif args.command == "trae-info":
+            if not self.data_parser.is_storage_json_available():
+                print(self.data_parser.get_availability_error_message())
+                sys.exit(1)
             result = self.trae_project_info(args.project)
             if not result:
                 sys.exit(1)
 
         elif args.command == "trae-input":
+            if not self.data_parser.is_storage_json_available():
+                print(self.data_parser.get_availability_error_message())
+                sys.exit(1)
             result = self.trae_input_region(args.project)
             if not result:
                 sys.exit(1)
 
         elif args.command == "trae-sync":
+            if not self.data_parser.is_storage_json_available():
+                print(self.data_parser.get_availability_error_message())
+                sys.exit(1)
             self.trae_sync_windows()
 
         else:

@@ -68,7 +68,64 @@ class TraeDataParser:
         self.logger.info(f"  数据目录: {self._data_dir}")
         self.logger.info(f"  Storage JSON: {self._storage_json_path}")
         self.logger.info(f"  Workspace存储: {self._workspace_storage_path}")
-        self.logger.info("="*70 + "\n")
+
+    def is_storage_json_available(self) -> bool:
+        return os.path.exists(self._storage_json_path)
+
+    def is_data_directory_available(self) -> bool:
+        return os.path.exists(self._data_dir)
+
+    def get_availability_info(self) -> Dict[str, Any]:
+        return {
+            "data_directory_exists": self.is_data_directory_available(),
+            "data_directory_path": self._data_dir,
+            "storage_json_exists": self.is_storage_json_available(),
+            "storage_json_path": self._storage_json_path,
+            "available": self.is_storage_json_available()
+        }
+
+    def get_availability_error_message(self) -> str:
+        info = self.get_availability_info()
+        
+        lines = []
+        lines.append("="*70)
+        lines.append("  错误: Trae数据文件不可用")
+        lines.append("="*70)
+        lines.append("")
+        
+        if not info["data_directory_exists"]:
+            lines.append(f"  数据目录不存在:")
+            lines.append(f"    {info['data_directory_path']}")
+        else:
+            lines.append(f"  数据目录存在:")
+            lines.append(f"    {info['data_directory_path']}")
+        
+        lines.append("")
+        
+        if not info["storage_json_exists"]:
+            lines.append(f"  Storage JSON不存在:")
+            lines.append(f"    {info['storage_json_path']}")
+        else:
+            lines.append(f"  Storage JSON存在:")
+            lines.append(f"    {info['storage_json_path']}")
+        
+        lines.append("")
+        lines.append("  可能的原因:")
+        lines.append("    1. Trae CN 应用程序未启动")
+        lines.append("    2. Trae CN 已启动但未打开任何项目")
+        lines.append("    3. 数据目录路径配置不正确")
+        lines.append("")
+        lines.append("  解决方案:")
+        lines.append("    1. 启动 Trae CN 应用程序")
+        lines.append("    2. 在 Trae CN 中打开至少一个项目")
+        lines.append("    3. 检查配置文件中 trae.data_directory 设置")
+        lines.append("")
+        lines.append("  注意:")
+        lines.append("    - 原有命令 (start, list, send, interrupt 等) 不受影响")
+        lines.append("    - 这些命令使用 GUI-TOOL 方式检测和操作窗口")
+        lines.append("="*70)
+        
+        return "\n".join(lines)
 
     def _is_cache_valid(self) -> bool:
         import time
